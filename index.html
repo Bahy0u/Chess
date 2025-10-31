@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Play Chess vs Computer</title>
+
+  <!-- Chessboard.js styles (board + pieces) -->
+  <link rel="stylesheet" href="https://unpkg.com/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+  <style>
+    :root{
+      --bg:#0f172a;         /* slate-900 */
+      --panel:#111827;      /* gray-900 */
+      --panel2:#1f2937;     /* gray-800 */
+      --text:#e5e7eb;       /* gray-200 */
+      --muted:#9ca3af;      /* gray-400 */
+      --accent:#22c55e;     /* green-500 */
+      --accent2:#60a5fa;    /* blue-400 */
+      --danger:#ef4444;     /* red-500 */
+      --radius:16px;
+      --shadow:0 12px 32px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;background:linear-gradient(180deg,#0b1223, #0f172a);
+      color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    }
+    .wrap{
+      max-width:1100px;margin:24px auto;padding:16px;
+    }
+    .card{
+      background:linear-gradient(180deg,#0d1426, #0c1221);
+      border:1px solid #1f2a44;border-radius:var(--radius);box-shadow:var(--shadow);
+      padding:18px;
+    }
+    h1{font-size:22px;margin:0 0 12px 0;display:flex;align-items:center;gap:10px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+    #board{width:100%;max-width:640px;margin:auto;border-radius:12px;overflow:hidden;border:1px solid #243352}
+    .side{display:flex;gap:10px;flex-wrap:wrap}
+    .row{display:flex;gap:12px;align-items:center;margin:10px 0}
+    .btn{
+      background:var(--panel2);border:1px solid #2a3a60;color:var(--text);
+      padding:10px 14px;border-radius:12px;cursor:pointer;transition:.15s;
+    }
+    .btn:hover{transform:translateY(-1px);border-color:#39538a}
+    .btn-primary{background:linear-gradient(90deg,#2563eb,#22c55e);border:none}
+    .btn-danger{background:#2a1720;border:1px solid #5b1d2e;color:#fca5a5}
+    .small{font-size:12px;color:var(--muted)}
+    .tag{font-size:12px;padding:4px 8px;border-radius:999px;background:#152036;border:1px solid #203055;color:#97b7ff}
+    .panel{background:var(--panel);border:1px solid #1c2742;border-radius:14px;padding:14px}
+    .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .kpi{display:flex;justify-content:space-between;align-items:center;background:#0f1a33;border:1px solid #1d2a49;border-radius:12px;padding:10px 12px}
+    .log{background:#0b1223;border:1px solid #1b2641;border-radius:12px;padding:12px;height:160px;overflow:auto;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-size:12.5px;line-height:1.45}
+    .moves{background:#0b1223;border:1px solid #1b2641;border-radius:12px;padding:12px;height:220px;overflow:auto;font-size:13px}
+    .moves ol{margin:0 0 0 18px;padding:0}
+    .moves li{margin:2px 0}
+    .select, .slider{
+      width:100%;background:#0e172d;border:1px solid #243352;color:var(--text);
+      border-radius:10px;padding:8px 10px;
+    }
+    .bad{color:#fda4af}.good{color:#86efac}
+    .hint{border-bottom:1px dashed #38528c;cursor:help}
+    .spacer{height:6px}
+    .note{font-size:12px;color:#93a6d1}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>♟️ Play vs Computer <span class="tag" id="engineTag">Stockfish</span></h1>
+      <div class="grid">
+        <div>
+          <div id="board"></div>
+          <div class="row" style="justify-content:space-between;margin-top:12px">
+            <div class="side">
+              <button id="newGame" class="btn btn-primary">New Game</button>
+              <button id="undo" class="btn">Undo</button>
+              <button id="hint" class="btn">Hint</button>
+              <button id="flip" class="btn">Flip Board</button>
+              <button id="reset" class="btn btn-danger">Reset</button>
+            </div>
+            <div class="small">Click & drag pieces. Legal moves are enforced.</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="cols">
+            <div class="kpi"><span>Side</span>
+              <select id="side" class="select">
+                <option value="white">You as White</option>
+                <option value="black">You as Black</option>
+              </select>
+            </div>
+            <div class="kpi"><span>Engine Level</span>
+              <input id="level" type="range" min="0" max="20" value="6" class="slider" />
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+          <div class="kpi"><span>Time / Move (ms)</span>
+            <input id="movetime" type="range" min="100" max="3000" step="100" value="800" class="slider" />
+          </div>
+
+          <div class="spacer"></div>
+          <div class="cols">
+            <div class="kpi"><span>Eval</span><strong id="eval">—</strong></div>
+            <div class="kpi"><span>Status</span><strong id="status">Ready</strong></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Opening: <span id="opening" class="hint" title="Based on early move patterns.">—</span></div>
+          </div>
+
+          <h3 style="margin:14px 0 6px">Move List</h3>
+          <div class="moves" id="movesBox"><ol id="movesList"></ol></div>
+
+          <h3 style="margin:14px 0 6px">Engine Log</h3>
+          <div class="log" id="log"></div>
+
+          <div class="note" style="margin-top:10px">
+            Tips: raise “Engine Level” for stronger play • “Hint” asks the engine for the current best move • “Undo” reverts your last move (and the engine’s reply).
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dependencies -->
+  <script src="https://unpkg.com/chess.js@0.13.4/chess.min.js"></script>
+  <script src="https://unpkg.com/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+  <!-- Stockfish (WASM preferred, with JS fallback) -->
+  <script>
+    const STOCKFISH_PATHS = [
+      "https://unpkg.com/stockfish/src/stockfish.wasm.js",
+      "https://unpkg.com/stockfish/src/stockfish.js"
+    ];
+    function loadEngine(){
+      return new Promise((resolve) => {
+        (function tryLoad(i){
+          if(i >= STOCKFISH_PATHS.length){ resolve(null); return; }
+          try{
+            const worker = new Worker(STOCKFISH_PATHS[i]);
+            worker.addEventListener('error', () => tryLoad(i+1));
+            worker.addEventListener('message', function onReady(e){
+              if((e && e.data && (''+e.data).includes('Stockfish')) || i === 1){
+                worker.removeEventListener('message', onReady);
+                resolve(worker);
+              }
+            });
+            // poke it
+            worker.postMessage('uci');
+          }catch{ tryLoad(i+1); }
+        })(0);
+      });
+    }
+  </script>
+
+  <!-- Sounds -->
+  <audio id="sMove" preload="auto">
+    <source src="https://assets.chess24.com/audio/move-self.mp3" type="audio/mpeg">
+  </audio>
+  <audio id="sCapture" preload="auto">
+    <source src="https://assets.chess24.com/audio/capture.mp3" type="audio/mpeg">
+  </audio>
+  <audio id="sCheck" preload="auto">
+    <source src="https://assets.chess24.com/audio/check.mp3" type="audio/mpeg">
+  </audio>
+
+  <script>
+    // --- Game state ---
+    const game = new Chess();
+    let board = null;
+    let engine = null;
+    let engineBusy = false;
+    let boardFlipped = false;
+
+    // UI elements
+    const $eval = document.getElementById('eval');
+    const $status = document.getElementById('status');
+    const $log = document.getElementById('log');
+    const $opening = document.getElementById('opening');
+    const $movesList = document.getElementById('movesList');
+    const $movesBox = document.getElementById('movesBox');
+    const $side = document.getElementById('side');
+    const $level = document.getElementById('level');
+    const $movetime = document.getElementById('movetime');
+
+    const sMove = document.getElementById('sMove');
+    const sCapture = document.getElementById('sCapture');
+    const sCheck = document.getElementById('sCheck');
+
+    // Lightweight opening guess (very rough; pattern-based)
+    const openingBook = [
+      { seq: ["e4","e5","Nf3","Nc6","Bb5"], name: "Ruy Lopez" },
+      { seq: ["e4","c5"], name: "Sicilian Defence" },
+      { seq: ["d4","d5","c4"], name: "Queen's Gambit" },
+      { seq: ["e4","e5","Nf3","Nc6","Bc4","Bc5"], name: "Giuoco Piano" },
+      { seq: ["e4","e5","Nf3","d6"], name: "Philidor Defence" },
+      { seq: ["d4","Nf6","c4","g6"], name: "King's Indian Defence" },
+      { seq: ["e4","e5","Nf3","Nf6"], name: "Petrov Defence" },
+      { seq: ["c4"], name: "English Opening" },
+      { seq: ["e4","c6"], name: "Caro-Kann Defence" },
+      { seq: ["e4","e5","Nf3","Nc6","d4"], name: "Scotch Game" }
+    ];
+    function guessOpening(){
+      const moves = game.history({verbose:false});
+      for(const o of openingBook){
+        const s = o.seq;
+        let ok = true;
+        for(let i=0;i<s.length;i++){
+          if(moves[i] !== s[i]){ ok = false; break; }
+        }
+        if(ok){ return o.name; }
+      }
+      return "—";
+    }
+
+    // Init board
+    function initBoard(orientation='white'){
+      if(board){ board.destroy(); }
+      board = Chessboard('board', {
+        position: 'start',
+        orientation,
+        draggable: true,
+        pieceTheme: 'https://unpkg.com/chessboardjs@1.0.0/www/img/chesspieces/wikipedia/{piece}.png',
+        onDragStart: onDragStart,
+        onDrop: onDrop,
+        onSnapEnd: onSnapEnd,
+        moveSpeed: 200,
+        snapSpeed: 100,
+        snapbackSpeed: 80
+      });
+      boardFlipped = (orientation === 'black');
+    }
+
+    function uciSetOptions() {
+      if(!engine) return;
+      engine.postMessage('uci');
+      // Skill level (0-20)
+      engine.postMessage('setoption name Skill Level value ' + Number($level.value));
+      // Contempt, Threads, etc. can be tuned here if desired.
+    }
+
+    function engineLog(msg){
+      $log.textContent += msg + "\n";
+      $log.scrollTop = $log.scrollHeight;
+    }
+
+    function setStatus(text){ $status.textContent = text; }
+    function setEval(text){ $eval.textContent = text; }
+
+    function updateMovesUI(){
+      const hist = game.history({verbose:true});
+      $movesList.innerHTML = '';
+      for(let i=0;i<hist.length;i+=2){
+        const li = document.createElement('li');
+        const w = hist[i] ? hist[i].san : '';
+        const b = hist[i+1] ? hist[i+1].san : '';
+        li.textContent = b ? `${w} ${b}` : `${w}`;
+        $movesList.appendChild(li);
+      }
+      $movesBox.scrollTop = $movesBox.scrollHeight;
+      $opening.textContent = guessOpening();
+    }
+
+    function soundFor(move){
+      if(!move) return;
+      if(move.flags && move.flags.includes('c')) sCapture.currentTime=0, sCapture.play();
+      else sMove.currentTime=0, sMove.play();
+      if(game.in_check()) sCheck.currentTime=0, sCheck.play();
+    }
+
+    function highlightMove(source, target){
+      const squares = document.querySelectorAll('#board .square-55d63');
+      squares.forEach(s => s.style.boxShadow = '');
+      if(source && target){
+        const sEl = document.querySelector(`#board .square-${source}`);
+        const tEl = document.querySelector(`#board .square-${target}`);
+        if(sEl) sEl.style.boxShadow = 'inset 0 0 0 3px rgba(96,165,250,.8)';
+        if(tEl) tEl.style.boxShadow = 'inset 0 0 0 3px rgba(34,197,94,.9)';
+      }
+    }
+
+    function onDragStart (source, piece) {
+      if (game.game_over()) return false;
+      const turn = game.turn() === 'w' ? 'white' : 'black';
+      const youAre = $side.value;
+      if (turn !== youAre) return false; // prevent moving engine's pieces
+      if ((youAre === 'white' && piece.search(/^b/) !== -1) ||
+          (youAre === 'black' && piece.search(/^w/) !== -1)) return false;
+    }
+
+    function onDrop (source, target) {
+      const move = game.move({ from: source, to: target, promotion: 'q' });
+      if (move === null) return 'snapback'; // illegal
+      highlightMove(source, target);
+      soundFor(move);
+      board.position(game.fen());
+      updateMovesUI();
+      if(game.game_over()){
+        setStatus(endStatus());
+        return;
+      }
+      // Now let the engine move
+      engineMove();
+    }
+
+    function onSnapEnd () {
+      board.position(game.fen());
+    }
+
+    function endStatus(){
+      if(game.in_checkmate()) return "Checkmate";
+      if(game.in_draw()) return "Draw";
+      if(game.in_stalemate()) return "Stalemate";
+      if(game.insufficient_material()) return "Draw (insufficient material)";
+      return "Game Over";
+    }
+
+    async function engineMove() {
+      if(!engine || engineBusy) return;
+      engineBusy = true;
+      setStatus('Engine thinking…');
+
+      // Set position
+      engine.postMessage('position fen ' + game.fen());
+      // Either movetime or depth; we use movetime
+      const mt = Number($movetime.value);
+      engine.postMessage(`go movetime ${mt}`);
+
+      let best = null;
+      const onMsg = (e) => {
+        const line = (''+e.data);
+        if(line.startsWith('info')){
+          const m = line.match(/score (cp|mate) (-?\d+)/);
+          if(m){
+            const type = m[1], val = Number(m[2]);
+            if(type === 'cp'){
+              // Convert to pawns; positive = engine (side to move) advantage
+              const pawns = (val/100).toFixed(2);
+              setEval((pawns>=0?'+':'') + pawns);
+            }else{
+              setEval(`Mate in ${Math.abs(val)}`);
+            }
+          }
+        }
+        if(line.startsWith('bestmove')){
+          best = line.split(' ')[1];
+        }
+      };
+      engine.addEventListener('message', onMsg, { once:false });
+
+      // Wait until a bestmove arrives
+      const awaitBest = new Promise((resolve)=> {
+        const check = setInterval(()=>{
+          if(best){
+            clearInterval(check);
+            resolve(best);
+          }
+        }, 20);
+        // hard stop – in case
+        setTimeout(()=>{ clearInterval(check); resolve(best); }, mt + 1500);
+      });
+
+      const uciBest = await awaitBest;
+      engine.removeEventListener('message', onMsg);
+
+      engineBusy = false;
+
+      if(!uciBest){
+        setStatus('Engine idle'); return;
+      }
+
+      // Convert UCI to SAN via Chess.js by applying it
+      const move = game.move({ from: uciBest.slice(0,2), to: uciBest.slice(2,4), promotion: 'q' });
+      if(move){
+        highlightMove(uciBest.slice(0,2), uciBest.slice(2,4));
+        soundFor(move);
+        board.position(game.fen());
+        updateMovesUI();
+        if(game.game_over()){
+          setStatus(endStatus());
+        }else{
+          setStatus('Your move');
+        }
+      }else{
+        setStatus('Engine produced illegal move (rare).');
+      }
+    }
+
+    function startGame(){
+      game.reset();
+      updateMovesUI();
+      setEval('—'); setStatus('Ready'); $log.textContent='';
+      highlightMove(null,null);
+      const youAre = $side.value;
+      initBoard(youAre === 'white' ? 'white' : 'black');
+      if(youAre === 'black'){
+        // engine plays first
+        engineMove();
+      }
+    }
+
+    // Controls
+    document.getElementById('newGame').addEventListener('click', startGame);
+    document.getElementById('reset').addEventListener('click', ()=> {
+      $side.value = 'white'; $level.value = 6; $movetime.value = 800;
+      uciSetOptions(); startGame();
+    });
+    document.getElementById('undo').addEventListener('click', ()=> {
+      if(game.history().length === 0) return;
+      // Undo your move and engine move
+      game.undo(); // engine
+      game.undo(); // you
+      board.position(game.fen());
+      updateMovesUI();
+      highlightMove(null,null);
+      setStatus('Your move');
+    });
+    document.getElementById('hint').addEventListener('click', async ()=>{
+      if(!engine || engineBusy) return;
+      engine.postMessage('position fen ' + game.fen());
+      engine.postMessage('go movetime 300'); // quick peek
+      let hinted = null;
+      const once = (e)=>{
+        const line = ''+e.data;
+        if(line.startsWith('bestmove')){
+          hinted = line.split(' ')[1];
+          engine.removeEventListener('message', once);
+          if(hinted){
+            const from = hinted.slice(0,2), to = hinted.slice(2,4);
+            highlightMove(from,to);
+          }
+        }
+      };
+      engine.addEventListener('message', once);
+    });
+    document.getElementById('flip').addEventListener('click', ()=>{
+      board.flip();
+      boardFlipped = !boardFlipped;
+    });
+    $side.addEventListener('change', startGame);
+    $level.addEventListener('input', ()=> uciSetOptions());
+    $movetime.addEventListener('input', ()=> { /* live change is fine */ });
+
+    // Boot
+    (async function init(){
+      setStatus('Loading engine…');
+      engine = await loadEngine();
+      if(!engine){
+        setStatus('Engine failed to load'); 
+        document.getElementById('engineTag').textContent = 'No Engine';
+        return;
+      }
+      engine.onmessage = (e)=> {
+        const msg = ''+e.data;
+        if(msg.trim()) engineLog(msg);
+      };
+      uciSetOptions();
+      initBoard('white');
+      setStatus('Ready');
+    })();
+  </script>
+</body>
+</html>
